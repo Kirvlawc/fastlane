@@ -80,12 +80,11 @@ module Produce
       time_sensitive_notifications: [SERVICE_ON, SERVICE_OFF],
     }
     def run
-      login
+      Spaceship::ConnectAPI.login(Produce.config[:username], nil, use_portal: false, use_tunes: true)
       create_new_app
     end
 
     def create_new_app
-      ENV["CREATED_NEW_APP_ID"] = Time.now.to_i.to_s
       if app_exists?
         UI.success("[DevCenter] App '#{Produce.config[:app_identifier]}' already exists, nothing to do on the Dev Center")
         ENV["CREATED_NEW_APP_ID"] = nil
@@ -94,18 +93,13 @@ module Produce
         app_name = Produce.config[:app_name]
         UI.message("Creating new app '#{app_name}' on the Apple Dev Center")
 
-        app = Spaceship.app.create!(bundle_id: app_identifier,
-                                         name: app_name,
-                                         enable_services: enable_services,
-                                         mac: platform == "osx")
+        bundle_id = Spaceship::ConnectAPI::BundleId.create(
+          name: app_name,
+          platform: platform,
+          identifier: app_identifier
+        )
 
-        if app.name != Produce.config[:app_name]
-          UI.important("Your app name includes non-ASCII characters, which are not supported by the Apple Developer Portal.")
-          UI.important("To fix this a unique (internal) name '#{app.name}' has been created for you. Your app's real name '#{Produce.config[:app_name]}'")
-          UI.important("will still show up correctly on App Store Connect and the App Store.")
-        end
-
-        UI.message("Created app #{app.app_id}")
+        UI.message("Created app #{bundle_id.app_id}")
 
         UI.crash!("Something went wrong when creating the new app - it's not listed in the apps list") unless app_exists?
 
@@ -170,7 +164,7 @@ module Produce
     end
 
     def app_exists?
-      Spaceship.app.find(app_identifier, mac: platform == "osx") != nil
+      Spaceship::ConnectAPI::BundleId.find(Produce.config[:app_identifier].to_s) != nil
     end
 
     def login
